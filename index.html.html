@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>皇昌營造 CF720 廠商郵寄大信封封面產生器</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Lucide Icons 提升介面專業度 -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter 與 Noto Serif TC 作為標楷體後備字型 -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+
+  <style id="dynamic-page-style">
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+  </style>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Microsoft JhengHei', sans-serif;
+    }
+
+    /* 信封公文專用的標楷體設定 */
+    .envelope-font {
+      font-family: "DFKai-SB", "BiauKai", "標楷體", "Noto Serif TC", serif;
+      color: #000000;
+    }
+
+    /* 中文標籤四字寬度垂直對齊 (郵遞區號 / 地　　址 / 姓　　名 / 電　　話) */
+    .field-row {
+      display: flex;
+      align-items: flex-start;
+      line-height: 1.6;
+    }
+    .field-label {
+      width: 4em;
+      flex-shrink: 0;
+      display: inline-block;
+      text-align: justify;
+      text-align-last: justify;
+      -webkit-text-align-last: justify;
+    }
+    .field-colon {
+      flex-shrink: 0;
+      margin-right: 0.15em;
+    }
+    .field-value {
+      flex: 1;
+      word-break: break-word;
+    }
+
+    /* 預覽紙張外層縮放容器（螢幕檢視用，確保 297mm x 210mm 等比縮小且不佔多餘高度） */
+    .sheet-scale-wrapper {
+      display: flex;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    /* 嚴格 A4 橫式實體尺寸（297mm x 210mm） */
+    .envelope-sheet {
+      width: 297mm;
+      height: 210mm;
+      background-color: #ffffff;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+      border: 1px solid #cbd5e1;
+      box-sizing: border-box;
+      position: relative;
+      flex-shrink: 0;
+      transform-origin: top center;
+      overflow: hidden;
+    }
+
+    /* 左上角：寄件人絕對定位 */
+    .sender-block {
+      position: absolute;
+      top: 18mm;
+      left: 20mm;
+      right: 16mm;
+    }
+    .sender-block .field-value {
+      white-space: nowrap;
+    }
+
+    /* 右半部偏最下方：收件人絕對定位（拉開與寄件人的間距並靠底對齊） */
+    .recipient-block {
+      position: absolute;
+      bottom: 18mm;
+      left: 130mm;
+      right: 16mm;
+    }
+
+    /* 客製化捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* 列印專用樣式：徹底隱藏所有操作 UI，只輸出純白紙張上的信封封面 */
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #app-layout {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+
+      #preview-pane {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+
+      #print-container {
+        display: block !important;
+        gap: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .sheet-scale-wrapper {
+        display: block !important;
+        width: 297mm !important;
+        height: 210mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .sheet-scale-wrapper:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .envelope-sheet {
+        width: 297mm !important;
+        height: 210mm !important;
+        transform: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+
+  <!-- 主版面容器 -->
+  <div id="app-layout" class="flex flex-col lg:flex-row min-h-screen lg:h-screen lg:overflow-hidden">
+
+    <!-- 左側操作控制面板 (列印時完全隱藏) -->
+    <aside class="no-print w-full lg:w-[420px] xl:w-[460px] flex-shrink-0 bg-slate-900 text-slate-100 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800 lg:h-screen">
+      
+      <!-- 頂部標題區 -->
+      <div class="p-4 sm:p-5 border-b border-slate-800 bg-slate-950/60">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
+            <i data-lucide="mail" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-wide text-white">皇昌營造 CF720 大信封產生器</h1>
+            <p class="text-xs text-slate-400 mt-0.5">安衛組織會議 / 廠商郵寄封面快速套印系統</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 可捲動的表單控制區 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+
+        <!-- 1. 關鍵字快速搜尋帶入 -->
+        <section class="space-y-2 relative">
+          <label for="search-input" class="flex items-center justify-between text-xs font-semibold text-blue-300 uppercase tracking-wider">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              關鍵字快速搜尋帶入
+            </span>
+            <span id="vendor-count-badge" class="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full font-normal">共 12 家</span>
+          </label>
+          <div class="relative">
+            <input
+              type="text"
+              id="search-input"
+              placeholder="輸入如：奧村、台電、北區、聖陸 或電話/地址..."
+              autocomplete="off"
+              class="w-full pl-9 pr-8 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+            >
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+            <button id="clear-search-btn" type="button" title="清除搜尋" class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-white">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- 搜尋即時建議下拉清單 -->
+          <div id="search-results" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-slate-800 border border-slate-600 rounded-lg shadow-2xl divide-y divide-slate-700/70"></div>
+
+          <!-- 下拉快速選擇 -->
+          <div class="pt-1">
+            <select id="vendor-select" class="w-full px-3 py-2 bg-slate-800/80 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <!-- 由 JS 動態填入 -->
+            </select>
+          </div>
+
+          <!-- 快速標籤按鈕 -->
+          <div id="quick-tags" class="flex flex-wrap gap-1.5 pt-1">
+            <!-- 由 JS 動態填入 -->
+          </div>
+        </section>
+
+        <hr class="border-slate-800">
+
+        <!-- 2. 收件人欄位微調 -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-400"></i>
+              收件人資訊 (即時同步)
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <button id="update-vendor-btn" type="button" class="text-xs bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 px-2 py-1 rounded-md flex items-center gap-1 transition" title="覆蓋更新目前選取的廠商資料">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                更新此筆
+              </button>
+              <button id="save-custom-btn" type="button" class="text-xs bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 px-2 py-1 rounded-md flex items-center gap-1 transition" title="另存為一筆新廠商">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                新增
+              </button>
+              <button id="delete-vendor-btn" type="button" class="text-xs bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 px-2 py-1 rounded-md flex items-center gap-1 transition" title="從清冊刪除此廠商">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="col-span-1">
+              <label for="rec-zip" class="block text-xs text-slate-400 mb-1">郵遞區號</label>
+              <input type="text" id="rec-zip" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="col-span-2">
+              <label for="rec-phone" class="block text-xs text-slate-400 mb-1">電　　話</label>
+              <input type="text" id="rec-phone" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+          </div>
+
+          <div>
+            <label for="rec-name" class="block text-xs text-slate-400 mb-1">姓　　名（廠商名稱）</label>
+            <input type="text" id="rec-name" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+
+          <div>
+            <label for="rec-address" class="block text-xs text-slate-400 mb-1">地　　址</label>
+            <input type="text" id="rec-address" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+        </section>
+
+        <!-- 3. 寄件人欄位 (可展開微調) -->
+        <section class="bg-slate-800/40 border border-slate-800 rounded-lg overflow-hidden">
+          <button id="toggle-sender-btn" type="button" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-300 hover:bg-slate-800/70 transition">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400"></i>
+              寄件人資訊（預設皇昌營造 CF720）
+            </span>
+            <i id="sender-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
+          </button>
+          <div id="sender-fields" class="hidden p-3.5 pt-2 space-y-2.5 border-t border-slate-800">
+            <div class="grid grid-cols-3 gap-2">
+              <div class="col-span-1">
+                <label class="block text-[11px] text-slate-400 mb-1">郵遞區號</label>
+                <input type="text" id="snd-zip" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[11px] text-slate-400 mb-1">電話</label>
+                <input type="text" id="snd-phone" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">姓名</label>
+              <input type="text" id="snd-name" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">地址</label>
+              <input type="text" id="snd-address" class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </div>
+            <button id="reset-sender-btn" type="button" class="text-[11px] text-blue-400 hover:text-blue-300 underline">還原預設寄件人</button>
+          </div>
+        </section>
+
+        <!-- 4. 列印排版設定 -->
+        <section class="space-y-3 bg-slate-800/40 border border-slate-800 rounded-lg p-3.5">
+          <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-400"></i>
+            列印排版設定（固定 A4 橫式 297×210mm）
+          </h2>
+
+          <!-- 字體大小微調滑桿 (16pt - 24pt，預設 18pt) -->
+          <div>
+            <div class="flex justify-between text-xs text-slate-300 mb-1.5">
+              <span>字體大小微調（寄件人／收件人同步）</span>
+              <span id="font-size-label" class="text-blue-400 font-semibold">18pt（預設）</span>
+            </div>
+            <input type="range" id="font-scale-slider" min="16" max="24" step="1" value="18" class="w-full accent-blue-500 cursor-pointer">
+            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5">
+              <span>16pt</span>
+              <span>18pt</span>
+              <span>20pt</span>
+              <span>22pt</span>
+              <span>24pt</span>
+            </div>
+          </div>
+
+          <!-- 檢視模式切換 (單張 / 批次全部) -->
+          <div class="pt-1">
+            <label class="flex items-center justify-between cursor-pointer bg-slate-900/70 p-2.5 rounded-lg border border-slate-700/80">
+              <span class="text-xs font-medium text-slate-200 flex items-center gap-2">
+                <i data-lucide="layers" class="w-4 h-4 text-blue-400"></i>
+                批次檢視全部廠商 (<span id="batch-count">12</span> 頁)
+              </span>
+              <input type="checkbox" id="batch-mode-toggle" class="sr-only peer">
+              <div class="relative w-10 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+          </div>
+        </section>
+
+        <!-- 自訂廠商管理提示 -->
+        <div id="custom-vendors-area" class="hidden space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>已儲存的自訂廠商（本地記憶）</span>
+          </div>
+          <div id="custom-vendors-list" class="space-y-1.5"></div>
+        </div>
+
+        <!-- 匯出 / 匯入 JSON 備份與共享 -->
+        <section class="bg-slate-800/40 border border-slate-800 rounded-lg p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+              <i data-lucide="database" class="w-3.5 h-3.5 text-cyan-400"></i>
+              廠商清冊備份／共享
+            </h2>
+            <button id="reset-vendors-btn" type="button" class="text-[11px] text-amber-400 hover:text-amber-300 underline">還原預設 12 家</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="export-json-btn" type="button" class="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
+              匯出 JSON
+            </button>
+            <button id="import-json-btn" type="button" class="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+              匯入 JSON
+            </button>
+            <input type="file" id="import-json-input" accept=".json,application/json" class="hidden">
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            可將修改後的完整清冊匯出成檔案傳給同事，同事匯入後即可合併／更新使用同一份清冊。
+          </p>
+        </section>
+      </div>
+
+      <!-- 底部主要列印按鈕區 -->
+      <div class="p-4 border-t border-slate-800 bg-slate-950/80 space-y-2">
+        <button id="print-single-btn" type="button" class="w-full py-3 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold rounded-lg shadow-lg shadow-blue-900/30 flex items-center justify-center gap-2 transition">
+          <i data-lucide="printer" class="w-5 h-5"></i>
+          直接列印此信封
+        </button>
+        <button id="print-all-btn" type="button" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-sm font-medium rounded-lg flex items-center justify-center gap-2 transition">
+          <i data-lucide="files" class="w-4 h-4"></i>
+          一鍵全部列印（批次 <span id="print-all-count">12</span> 家）
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右側預覽區 -->
+    <main id="preview-pane" class="flex-1 bg-slate-200/90 overflow-y-auto p-4 sm:p-8 flex flex-col items-center">
+      <!-- 預覽上方提示列 (列印時隱藏) -->
+      <div class="no-print w-full max-w-[297mm] mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-full shadow-sm border border-slate-300 font-medium text-slate-700">
+            <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span id="preview-status-text">單張預覽模式（A4 橫式）</span>
+          </span>
+          <span class="hidden sm:inline text-slate-500">列印時將自動隱藏左側面板與灰色背景，只輸出純白信封內容。</span>
+        </div>
+        <span class="text-slate-500">字體：標楷體 (DFKai-SB)</span>
+      </div>
+
+      <!-- 動態渲染信封紙張的容器 -->
+      <div id="print-container" class="w-full flex flex-col items-center gap-8 pb-12">
+        <!-- 由 JavaScript 產生 -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast 通知訊息盒 (取代 alert) -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-lg shadow-2xl border border-slate-700 flex items-center gap-2.5 text-sm">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+      <span id="toast-message">操作成功</span>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'cf720_custom_vendors_v1';
+    const ALL_VENDORS_STORAGE_KEY = 'cf720_all_vendors_v2';
+
+    const DEFAULT_SENDER = {
+      zip: '114',
+      address: '台北市內湖區瑞光路393巷臨1號(大港墘公園) 2F',
+      name: '皇昌營造 捷運工程處陽光分處(CF720)',
+      phone: '(02)8976-9545'
+    };
+
+    const DEFAULT_VENDORS = [
+      { id: 'v1', name: '日商奧村組營造股份有限公司', zip: '247019', address: '新北市蘆洲區集賢路393號5樓', phone: '(02)8283-6080', tag: '奧村' },
+      { id: 'v2', name: '慶保有限公司', zip: '110019', address: '台北市信義區吳興街364巷12號5F', phone: '(02)2722-3376', tag: '慶保' },
+      { id: 'v3', name: '巧園園藝有限公司', zip: '111037', address: '台北市士林區天母東路81巷20弄24號2F', phone: '(02)2872-9258', tag: '巧園' },
+      { id: 'v4', name: '溪塗有限公司', zip: '244017', address: '新北市林口區文化三路二段223號2F', phone: '(02)2606-9037', tag: '溪塗' },
+      { id: 'v5', name: '宸宏碁泰有限公司', zip: '220029', address: '新北市板橋區文化路二段182巷3弄3號5F', phone: '(02)2952-2565', tag: '宸宏' },
+      { id: 'v6', name: '台灣電力公司北區營業處', zip: '112019', address: '臺北市北投區立德路1號', phone: '(02)2888-1678', tag: '台電' },
+      { id: 'v7', name: '臺北自來水事業處東區營業分處', zip: '105010', address: '臺北市松山區光復北路266號', phone: '(02)8770-3389', tag: '台水' },
+      { id: 'v8', name: '和昌國際工業股份有限公司', zip: '114044', address: '台北市內湖區安康路111號', phone: '(02)8792-8766', tag: '和昌' },
+      { id: 'v9', name: '挺竣工程有限公司', zip: '110031', address: '台北市信義區松德路25巷23之1號', phone: '(02)2726-9118', tag: '挺竣' },
+      { id: 'v10', name: '宏昌基礎科技股份有限公司', zip: '114044', address: '台北市內湖區潭美街533號21樓', phone: '(02)2792-2988', tag: '宏昌' },
+      { id: 'v11', name: '祥欣保全股份有限公司', zip: '330004', address: '桃園市永樂街146號', phone: '(03)339-7550', tag: '祥欣' },
+      { id: 'v12', name: '聖陸營造工程股份有限公司', zip: '114739', address: '台北市內湖區堤頂大道二段285號5樓', phone: '(02)2627-2096', tag: '聖陸' }
+    ];
+
+    const SEARCH_ALIASES = {
+      '台電': '台灣電力',
+      '臺電': '台灣電力',
+      '台水': '自來水',
+      '臺水': '自來水'
+    };
+
+    // 狀態變數
+    let vendorsList = [];
+    let currentVendorId = null;
+    let currentSender = { ...DEFAULT_SENDER };
+    let currentRecipient = { ...DEFAULT_VENDORS[0] };
+    let fontSizePt = 18;
+    let batchMode = false;
+    let toastTimer = null;
+
+    // DOM 元素參考
+    const searchInput = document.getElementById('search-input');
+    const clearSearchBtn = document.getElementById('clear-search-btn');
+    const searchResults = document.getElementById('search-results');
+    const vendorSelect = document.getElementById('vendor-select');
+    const quickTags = document.getElementById('quick-tags');
+
+    const recZip = document.getElementById('rec-zip');
+    const recPhone = document.getElementById('rec-phone');
+    const recName = document.getElementById('rec-name');
+    const recAddress = document.getElementById('rec-address');
+
+    const sndZip = document.getElementById('snd-zip');
+    const sndPhone = document.getElementById('snd-phone');
+    const sndName = document.getElementById('snd-name');
+    const sndAddress = document.getElementById('snd-address');
+
+    const fontScaleSlider = document.getElementById('font-scale-slider');
+    const fontSizeLabel = document.getElementById('font-size-label');
+    const batchModeToggle = document.getElementById('batch-mode-toggle');
+    const printContainer = document.getElementById('print-container');
+    const previewPane = document.getElementById('preview-pane');
+    const previewStatusText = document.getElementById('preview-status-text');
+
+    /**
+     * HTML 轉義避免 XSS 或特殊字元破版
+     */
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * 顯示右下角 Toast 通知訊息
+     */
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      if (!toast || !toastMsg) return;
+      toastMsg.textContent = message;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('translate-y-0', 'opacity-100');
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2600);
+    }
+
+    /**
+     * 從 localStorage 載入可編輯的廠商清冊（若無資料則載入預設 12 家）
+     */
+    function loadVendorsList() {
+      try {
+        const savedAll = localStorage.getItem(ALL_VENDORS_STORAGE_KEY);
+        if (savedAll) {
+          const parsed = JSON.parse(savedAll);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            vendorsList = parsed;
+            return;
+          }
+        }
+        // 相容舊版自訂廠商資料
+        const legacyCustom = localStorage.getItem(STORAGE_KEY);
+        const base = DEFAULT_VENDORS.map(v => ({ ...v }));
+        if (legacyCustom) {
+          const parsedLegacy = JSON.parse(legacyCustom);
+          if (Array.isArray(parsedLegacy)) {
+            parsedLegacy.forEach(item => {
+              if (item && item.name && !base.some(b => b.name === item.name)) {
+                base.push(item);
+              }
+            });
+          }
+        }
+        vendorsList = base;
+      } catch (e) {
+        console.warn('讀取廠商清冊失敗，使用預設名單：', e);
+        vendorsList = DEFAULT_VENDORS.map(v => ({ ...v }));
+      }
+    }
+
+    /**
+     * 儲存目前完整廠商清冊至 localStorage
+     */
+    function saveVendorsList() {
+      try {
+        localStorage.setItem(ALL_VENDORS_STORAGE_KEY, JSON.stringify(vendorsList));
+      } catch (e) {
+        console.warn('儲存廠商清冊失敗：', e);
+      }
+    }
+
+    /**
+     * 取得目前所有廠商陣列
+     */
+    function getAllVendors() {
+      return vendorsList;
+    }
+
+    /**
+     * 重新渲染下拉選單、數量標籤與快速標籤按鈕
+     */
+    function renderVendorControls() {
+      const all = getAllVendors();
+      const countBadge = document.getElementById('vendor-count-badge');
+      const batchCount = document.getElementById('batch-count');
+      const printAllCount = document.getElementById('print-all-count');
+
+      if (countBadge) countBadge.textContent = `共 ${all.length} 家`;
+      if (batchCount) batchCount.textContent = all.length;
+      if (printAllCount) printAllCount.textContent = all.length;
+
+      // 下拉選單
+      vendorSelect.innerHTML = all.map(v => {
+        const selected = v.id === currentVendorId ? 'selected' : '';
+        return `<option value="${escapeHtml(v.id)}" ${selected}>${escapeHtml(v.name)}</option>`;
+      }).join('');
+
+      // 快速標籤按鈕
+      quickTags.innerHTML = all.map(v => {
+        const label = v.tag || v.name.slice(0, 2);
+        const isActive = v.id === currentVendorId;
+        const activeClass = isActive
+          ? 'bg-blue-600 text-white border-blue-500'
+          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white';
+        return `<button type="button" data-id="${escapeHtml(v.id)}" class="quick-tag-btn text-[11px] px-2 py-0.5 rounded border transition ${activeClass}">${escapeHtml(label)}</button>`;
+      }).join('');
+
+      quickTags.querySelectorAll('.quick-tag-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = all.find(v => v.id === btn.dataset.id);
+          if (found) selectVendor(found, true);
+        });
+      });
+    }
+
+    /**
+     * 選取特定廠商並同步至輸入框與預覽區
+     */
+    function selectVendor(vendor, showNotice = false) {
+      if (!vendor) return;
+      currentVendorId = vendor.id;
+      currentRecipient = { ...vendor };
+      recZip.value = vendor.zip || '';
+      recPhone.value = vendor.phone || '';
+      recName.value = vendor.name || '';
+      recAddress.value = vendor.address || '';
+
+      renderVendorControls();
+      renderPreview();
+      if (showNotice) {
+        showToast(`已帶入：${vendor.name}`);
+      }
+    }
+
+    /**
+     * 處理關鍵字即時搜尋
+     */
+    function handleSearch() {
+      const raw = searchInput.value.trim();
+      if (!raw) {
+        clearSearchBtn.classList.add('hidden');
+        searchResults.classList.add('hidden');
+        searchResults.innerHTML = '';
+        return;
+      }
+      clearSearchBtn.classList.remove('hidden');
+
+      const query = SEARCH_ALIASES[raw] || raw;
+      const lower = query.toLowerCase();
+      const matches = getAllVendors().filter(v => {
+        return (
+          (v.name && v.name.toLowerCase().includes(lower)) ||
+          (v.tag && v.tag.toLowerCase().includes(lower)) ||
+          (v.address && v.address.toLowerCase().includes(lower)) ||
+          (v.phone && v.phone.toLowerCase().includes(lower)) ||
+          (v.zip && v.zip.toLowerCase().includes(lower))
+        );
+      });
+
+      if (matches.length === 0) {
+        searchResults.innerHTML = '<div class="px-3 py-2.5 text-xs text-slate-400">找不到符合的廠商</div>';
+      } else {
+        searchResults.innerHTML = matches.map(v => `
+          <button type="button" data-id="${escapeHtml(v.id)}" class="search-match-item w-full text-left px-3 py-2 hover:bg-slate-700/80 transition">
+            <div class="text-sm font-medium text-white">${escapeHtml(v.name)}</div>
+            <div class="text-[11px] text-slate-400 truncate">${escapeHtml(v.zip)} ${escapeHtml(v.address)} · ${escapeHtml(v.phone)}</div>
+          </button>
+        `).join('');
+
+        searchResults.querySelectorAll('.search-match-item').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const found = getAllVendors().find(v => v.id === btn.dataset.id);
+            if (found) {
+              selectVendor(found, true);
+              searchResults.classList.add('hidden');
+            }
+          });
+        });
+      }
+      searchResults.classList.remove('hidden');
+    }
+
+    /**
+     * 產生單張 A4 橫式信封 HTML
+     */
+    function createEnvelopeHTML(sender, recipient) {
+      const fs = `${fontSizePt}pt`;
+      const titleFs = `${fontSizePt + 2}pt`;
+      return `
+        <div class="sheet-scale-wrapper">
+          <div class="envelope-sheet envelope-font">
+            <div class="sender-block" style="font-size: ${fs};">
+              <div style="font-size: ${titleFs}; font-weight: 700; margin-bottom: 4mm;">寄件人</div>
+              <div class="field-row">
+                <span class="field-label">郵遞區號</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(sender.zip)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">地址</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(sender.address)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">姓名</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(sender.name)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">電話</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(sender.phone)}</span>
+              </div>
+            </div>
+
+            <div class="recipient-block" style="font-size: ${fs};">
+              <div style="font-size: ${titleFs}; font-weight: 700; margin-bottom: 4mm;">收件人</div>
+              <div class="field-row">
+                <span class="field-label">郵遞區號</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(recipient.zip)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">地址</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(recipient.address)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">姓名</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(recipient.name)}</span>
+              </div>
+              <div class="field-row">
+                <span class="field-label">電話</span><span class="field-colon">：</span>
+                <span class="field-value">${escapeHtml(recipient.phone)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * 依據預覽區寬度等比縮放 A4 橫式紙張 (297mm × 210mm)
+     */
+    function applyPreviewScale() {
+      const wrappers = printContainer.querySelectorAll('.sheet-scale-wrapper');
+      if (!wrappers.length) return;
+      const availableWidth = previewPane.clientWidth - 48;
+      // 297mm 換算像素 (96dpi 約 1122.52px)，210mm 約 793.7px
+      const baseWidthPx = 297 * 3.7795275591;
+      const baseHeightPx = 210 * 3.7795275591;
+      const scale = Math.min(1, Math.max(0.25, availableWidth / baseWidthPx));
+
+      wrappers.forEach(wrapper => {
+        const sheet = wrapper.querySelector('.envelope-sheet');
+        if (!sheet) return;
+        sheet.style.transform = `scale(${scale})`;
+        wrapper.style.height = `${Math.round(baseHeightPx * scale)}px`;
+      });
+    }
+
+    /**
+     * 重新渲染右側預覽區（單張或批次全部）
+     */
+    function renderPreview() {
+      if (batchMode) {
+        const all = getAllVendors();
+        previewStatusText.textContent = `批次預覽模式（共 ${all.length} 頁 A4 橫式）`;
+        printContainer.innerHTML = all.map(v => createEnvelopeHTML(currentSender, v)).join('');
+      } else {
+        previewStatusText.textContent = '單張預覽模式（A4 橫式）';
+        printContainer.innerHTML = createEnvelopeHTML(currentSender, currentRecipient);
+      }
+      applyPreviewScale();
+    }
+
+    /**
+     * 初始化事件監聽與資料
+     */
+    function init() {
+      loadVendorsList();
+
+      // 填入寄件人預設值
+      sndZip.value = currentSender.zip;
+      sndPhone.value = currentSender.phone;
+      sndName.value = currentSender.name;
+      sndAddress.value = currentSender.address;
+
+      // 預設帶入第一筆（日商奧村組營造股份有限公司）
+      if (vendorsList.length > 0) {
+        selectVendor(vendorsList[0]);
+      } else {
+        renderVendorControls();
+        renderPreview();
+      }
+
+      // 搜尋輸入框監聽
+      searchInput.addEventListener('input', handleSearch);
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const firstMatch = searchResults.querySelector('.search-match-item');
+          if (firstMatch) {
+            firstMatch.click();
+          }
+        } else if (e.key === 'Escape') {
+          searchResults.classList.add('hidden');
+        }
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        searchResults.classList.add('hidden');
+        searchInput.focus();
+      });
+
+      // 點擊外部自動關閉搜尋結果選單
+      document.addEventListener('click', (e) => {
+        if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+          searchResults.classList.add('hidden');
+        }
+      });
+
+      // 下拉選單切換
+      vendorSelect.addEventListener('change', () => {
+        const found = getAllVendors().find(v => v.id === vendorSelect.value);
+        if (found) selectVendor(found, true);
+      });
+
+      // 收件人手動編輯即時同步
+      [recZip, recPhone, recName, recAddress].forEach(input => {
+        input.addEventListener('input', () => {
+          currentRecipient = {
+            id: currentVendorId,
+            zip: recZip.value,
+            phone: recPhone.value,
+            name: recName.value,
+            address: recAddress.value
+          };
+          if (batchMode) {
+            batchMode = false;
+            batchModeToggle.checked = false;
+          }
+          renderPreview();
+        });
+      });
+
+      // 寄件人展開/收合
+      // 更新目前選取的廠商資料（支援修改原有 12 家與自訂廠商）
+      document.getElementById('update-vendor-btn').addEventListener('click', () => {
+        const name = recName.value.trim();
+        if (!name) {
+          showToast('請先輸入廠商名稱再更新');
+          recName.focus();
+          return;
+        }
+        const idx = vendorsList.findIndex(v => v.id === currentVendorId);
+        if (idx === -1) {
+          showToast('找不到原廠商，請改按「新增」');
+          return;
+        }
+        const updated = {
+          ...vendorsList[idx],
+          name,
+          zip: recZip.value.trim(),
+          address: recAddress.value.trim(),
+          phone: recPhone.value.trim(),
+          tag: vendorsList[idx].tag || name.slice(0, 2)
+        };
+        vendorsList[idx] = updated;
+        saveVendorsList();
+        selectVendor(updated);
+        showToast(`已更新「${name}」`);
+      });
+
+      // 從清冊刪除目前選取的廠商
+      document.getElementById('delete-vendor-btn').addEventListener('click', () => {
+        const idx = vendorsList.findIndex(v => v.id === currentVendorId);
+        if (idx === -1) {
+          showToast('請先從清冊選取要刪除的廠商');
+          return;
+        }
+        const removedName = vendorsList[idx].name;
+        vendorsList.splice(idx, 1);
+        saveVendorsList();
+        if (vendorsList.length > 0) {
+          selectVendor(vendorsList[Math.min(idx, vendorsList.length - 1)]);
+        } else {
+          currentVendorId = null;
+          renderVendorControls();
+          renderPreview();
+        }
+        showToast(`已刪除「${removedName}」`);
+      });
+
+      // 新增廠商至清冊
+      document.getElementById('save-custom-btn').addEventListener('click', () => {
+        const name = recName.value.trim();
+        if (!name) {
+          showToast('請先輸入廠商名稱再新增');
+          recName.focus();
+          return;
+        }
+        const newVendor = {
+          id: 'v_' + Date.now(),
+          name,
+          zip: recZip.value.trim(),
+          address: recAddress.value.trim(),
+          phone: recPhone.value.trim(),
+          tag: name.slice(0, 2)
+        };
+        vendorsList.push(newVendor);
+        saveVendorsList();
+        selectVendor(newVendor);
+        showToast(`已新增「${name}」至清冊`);
+      });
+
+      // 還原預設 12 家廠商
+      document.getElementById('reset-vendors-btn').addEventListener('click', () => {
+        vendorsList = DEFAULT_VENDORS.map(v => ({ ...v }));
+        saveVendorsList();
+        selectVendor(vendorsList[0]);
+        showToast('已還原預設 12 家廠商清冊');
+      });
+
+      // 匯出 JSON（下載完整廠商清冊）
+      document.getElementById('export-json-btn').addEventListener('click', () => {
+        if (vendorsList.length === 0) {
+          showToast('目前清冊為空，無法匯出');
+          return;
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        const payload = JSON.stringify(vendorsList, null, 2);
+        const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `CF720_廠商清冊_${today}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`已匯出完整清冊共 ${vendorsList.length} 家`);
+      });
+
+      // 匯入 JSON（讀取檔案並更新／合併至清冊）
+      const importJsonInput = document.getElementById('import-json-input');
+      document.getElementById('import-json-btn').addEventListener('click', () => {
+        importJsonInput.value = '';
+        importJsonInput.click();
+      });
+
+      importJsonInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const parsed = JSON.parse(event.target.result);
+            if (!Array.isArray(parsed)) {
+              showToast('匯入失敗：JSON 格式必須為廠商陣列');
+              return;
+            }
+            let addedCount = 0;
+            let updatedCount = 0;
+            parsed.forEach((item, idx) => {
+              if (!item || !item.name || !String(item.name).trim()) return;
+              const name = String(item.name).trim();
+              const cleanItem = {
+                id: item.id ? String(item.id) : 'v_' + Date.now() + '_' + idx,
+                name,
+                zip: item.zip ? String(item.zip).trim() : '',
+                address: item.address ? String(item.address).trim() : '',
+                phone: item.phone ? String(item.phone).trim() : '',
+                tag: item.tag ? String(item.tag).trim() : name.slice(0, 2)
+              };
+              const existIdx = vendorsList.findIndex(v => v.id === cleanItem.id || v.name.trim() === name);
+              if (existIdx !== -1) {
+                vendorsList[existIdx] = { ...vendorsList[existIdx], ...cleanItem, id: vendorsList[existIdx].id };
+                updatedCount++;
+              } else {
+                vendorsList.push(cleanItem);
+                addedCount++;
+              }
+            });
+            if (addedCount > 0 || updatedCount > 0) {
+              saveVendorsList();
+              renderVendorControls();
+              renderPreview();
+              showToast(`匯入完成：新增 ${addedCount} 家、更新 ${updatedCount} 家`);
+            } else {
+              showToast('未發現有效廠商資料');
+            }
+          } catch (err) {
+            console.warn('JSON 解析失敗：', err);
+            showToast('匯入失敗：無法解析 JSON 檔案');
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+
+      // 字體大小滑桿 (16pt - 24pt)
+      fontScaleSlider.addEventListener('input', () => {
+        fontSizePt = parseInt(fontScaleSlider.value, 10);
+        fontSizeLabel.textContent = fontSizePt === 18 ? '18pt（預設）' : `${fontSizePt}pt`;
+        renderPreview();
+      });
+
+      // 視窗縮放時即時重新計算等比預覽大小
+      window.addEventListener('resize', applyPreviewScale);
+
+      // 批次模式開關
+      batchModeToggle.addEventListener('change', () => {
+        batchMode = batchModeToggle.checked;
+        renderPreview();
+      });
+
+      // 直接列印此信封（單張）
+      document.getElementById('print-single-btn').addEventListener('click', () => {
+        if (batchMode) {
+          batchMode = false;
+          batchModeToggle.checked = false;
+          renderPreview();
+        }
+        setTimeout(() => window.print(), 80);
+      });
+
+      // 一鍵全部列印（批次全部廠商）
+      document.getElementById('print-all-btn').addEventListener('click', () => {
+        if (!batchMode) {
+          batchMode = true;
+          batchModeToggle.checked = true;
+          renderPreview();
+        }
+        setTimeout(() => window.print(), 120);
+      });
+
+      // 初始化圖示
+      lucide.createIcons();
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
